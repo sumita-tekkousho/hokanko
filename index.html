@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>バーコード照合くん</title>
+    <script src="https://jsdelivr.net"></script>
+    <style>
+        body { font-family: sans-serif; text-align: center; margin: 0; padding: 20px; transition: background 0.3s; }
+        #interactive { width: 100%; height: 300px; border: 2px solid #ccc; margin-bottom: 20px; overflow: hidden; position: relative; }
+        video { width: 100%; height: auto; position: absolute; top: 0; left: 0; }
+        .result-box { padding: 20px; font-size: 24px; font-weight: bold; border-radius: 10px; background: #eee; margin-top: 20px; }
+        .master { color: blue; }
+        .status-ok { background: #d4edda; color: #155724; }
+        .status-ng { background: #f8d7da; color: #721c24; }
+        button { padding: 15px 30px; font-size: 18px; cursor: pointer; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <h2>バーコード照合</h2>
+    <div id="interactive" class="viewport"></div>
+    
+    <div id="display" class="result-box">
+        <div>照合元: <span id="master-val">未読取</span></div>
+        <div>照合先: <span id="target-val">未読取</span></div>
+        <div id="judge" style="font-size: 40px; margin-top: 10px;">待機中...</div>
+    </div>
+
+    <button onclick="resetScanner()">リセット</button>
+
+    <script>
+        let masterCode = null;
+
+        // スキャナー初期化
+        Quagga.init({
+            inputStream: { name: "Live", type: "LiveStream", target: document.querySelector('#interactive') },
+            decoder: { readers: ["ean_reader", "code_128_reader", "upc_reader"] }
+        }, function(err) {
+            if (err) { console.error(err); return; }
+            Quagga.start();
+        });
+
+        // バーコード検知時の処理
+        Quagga.onDetected(function(data) {
+            const code = data.codeResult.code;
+            if (!code) return;
+
+            if (!masterCode) {
+                // 1回目のスキャン（照合元）
+                masterCode = code;
+                document.getElementById('master-val').innerText = code;
+                document.getElementById('judge').innerText = "次は照合先をスキャン！";
+                playBeep(440); // 控えめな音
+            } else {
+                // 2回目のスキャン（照合先）
+                if (code === masterCode) {
+                    // 一致
+                    document.getElementById('target-val').innerText = code;
+                    document.getElementById('judge').innerText = "OK (一致)";
+                    document.body.className = "status-ok";
+                    playBeep(880); // 高い音
+                } else {
+                    // 不一致
+                    document.getElementById('target-val').innerText = code;
+                    document.getElementById('judge').innerText = "NG (不一致)";
+                    document.body.className = "status-ng";
+                    playBeep(220); // 低い音
+                }
+                masterCode = null; // 次の照合のためにリセット
+            }
+            
+            // 連続読み取り防止のため一時停止
+            Quagga.pause();
+            setTimeout(() => { Quagga.start(); }, 2000);
+        });
+
+        function resetScanner() {
+            masterCode = null;
+            document.getElementById('master-val').innerText = "未読取";
+            document.getElementById('target-val').innerText = "未読取";
+            document.getElementById('judge').innerText = "待機中...";
+            document.body.className = "";
+        }
+
+        function playBeep(freq) {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, ctx.currentTime);
+            osc.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.2);
+        }
+    </script>
+</body>
+</html>
